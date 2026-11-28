@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhichBin — a tiny offline sorter for the stuff you're about to throw away</title>
+<meta name="description" content="Type an item, get the bin, the prep step, and an honest 'not sure'. A small neural network trained in your browser, with swappable local rule packs. No server, no account.">
+<style>
+:root{
+  --kraft:#e9dfc8; --kraft2:#dccfae; --paper:#fbf7ec; --ink:#1d2a22; --mute:#5d675e; --line:#c9bb98;
+  --paperc:#2f6aa5; --containers:#c98f12; --organics:#3f7d34; --landfill:#4a4f55; --special:#b23a2a;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kraft);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC",sans-serif;
+  background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.018) 0 1px,transparent 1px 4px)}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 18px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;border-bottom:3px double var(--ink);padding-bottom:12px;margin-bottom:22px}
+h1{font:700 clamp(30px,6vw,46px)/1 Georgia,"Noto Serif TC",serif;margin:0;letter-spacing:-.5px}
+h1 small{display:block;font:500 15px/1.4 system-ui,sans-serif;letter-spacing:0;color:var(--mute);margin-top:8px;max-width:46ch}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,button,input,textarea{font:inherit;color:inherit}
+select,.seg button{background:var(--paper);border:1.5px solid var(--ink);border-radius:6px;padding:6px 10px}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1.5px;cursor:pointer}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid #1b5fd1;outline-offset:2px}
+.ask{display:flex;gap:10px;flex-wrap:wrap}
+.ask input{flex:1 1 260px;font-size:20px;padding:12px 14px;border:2px solid var(--ink);border-radius:8px;background:var(--paper)}
+.go{background:var(--ink);color:var(--paper);border:0;border-radius:8px;padding:12px 22px;font-weight:700;font-size:18px;cursor:pointer}
+.go:hover{background:#2c4234}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.chip{background:transparent;border:1.5px dashed var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:14px}
+.chip:hover{background:var(--kraft2)}
+.hint{color:var(--mute);font-size:14px;margin:8px 0 0}
+#result{margin:20px 0 6px;min-height:150px}
+.card{background:var(--paper);border:2px solid var(--ink);border-radius:10px;overflow:hidden;box-shadow:5px 5px 0 var(--ink)}
+.card .lid{height:14px}
+.card .body{padding:16px 18px}
+.big{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.pill{display:inline-block;padding:8px 16px;border-radius:8px;font:700 clamp(22px,4.5vw,30px)/1.1 Georgia,"Noto Serif TC",serif;color:#fff}
+.pill.dark{color:#1d2a22}
+.item{font-size:15px;color:var(--mute)}
+.prep{margin:12px 0 0;padding:10px 12px;background:var(--kraft);border-left:5px solid var(--ink);border-radius:0 6px 6px 0}
+.meter{height:8px;background:var(--kraft2);border-radius:4px;overflow:hidden;margin:6px 0 2px;max-width:260px}
+.meter i{display:block;height:100%;background:var(--ink)}
+.small{font-size:13.5px;color:var(--mute)}
+.fix{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.fix button,.mini{background:var(--paper);border:1.5px solid var(--ink);border-radius:6px;padding:4px 10px;margin:4px 6px 0 0;cursor:pointer;font-size:14px}
+.fix button:hover,.mini:hover{background:var(--kraft2)}
+.unsure{background:#fff3cf}
+.bins{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:26px 0 0}
+@media(max-width:820px){.bins{grid-template-columns:repeat(2,1fr)}}
+.bin{background:var(--paper);border:2px solid var(--ink);border-radius:8px 8px 4px 4px;min-height:150px;position:relative;padding:26px 10px 10px}
+.bin:before{content:"";position:absolute;left:-4px;right:-4px;top:-2px;height:16px;border:2px solid var(--ink);border-radius:6px;background:var(--c)}
+.bin h3{margin:0 0 2px;font:700 15px/1.2 Georgia,"Noto Serif TC",serif}
+.bin .n{font-size:13px;color:var(--mute)}
+.bin ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.bin li{font-size:12.5px;background:var(--kraft);border-radius:4px;padding:1px 6px}
+details{background:var(--paper);border:2px solid var(--ink);border-radius:10px;margin:20px 0 0;padding:0 16px}
+summary{cursor:pointer;font:700 18px/1.3 Georgia,"Noto Serif TC",serif;padding:14px 0}
+details[open] summary{border-bottom:1px dashed var(--line);margin-bottom:12px}
+details .in{padding:0 0 16px}
+textarea{width:100%;min-height:96px;padding:10px;border:1.5px solid var(--ink);border-radius:6px;background:#fff}
+table{border-collapse:collapse;width:100%;margin-top:10px;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+.tag{display:inline-block;padding:1px 9px;border-radius:5px;color:#fff;font-size:13.5px;font-weight:600}
+.tag.dark{color:#1d2a22}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px}
+.stat{background:var(--kraft);border-radius:8px;padding:10px 12px}
+.stat b{display:block;font:700 26px/1.1 Georgia,serif}
+footer{margin-top:30px;font-size:13.5px;color:var(--mute);border-top:3px double var(--ink);padding-top:12px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1}
+.sr{position:absolute;left:-9999px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><span data-t="title">Which bin?</span><small data-t="tag">Type what you are holding. Get the bin, the prep step, and an honest “not sure”. Runs offline in your browser.</small></h1>
+  <div class="ctl">
+    <label class="sr" for="pack" data-t="packLabel">Local rules</label>
+    <select id="pack" aria-label="Local rule pack"></select>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" id="lEn" aria-pressed="true">EN</button><button type="button" id="lZh" aria-pressed="false">中文</button>
+    </div>
+  </div>
+</header>
+
+<form class="ask" id="ask" autocomplete="off">
+  <label class="sr" for="q" data-t="qLabel">Item</label>
+  <input id="q" type="text" maxlength="80" placeholder="" autofocus>
+  <button class="go" type="submit" data-t="go">Which bin?</button>
+</form>
+<div class="chips" id="chips" aria-label="Examples"></div>
+<p class="hint" id="packNote"></p>
+
+<div id="result" aria-live="polite"></div>
+
+<h2 class="sr" data-t="binsH">This session</h2>
+<div class="bins" id="bins"></div>
+<p class="hint"><button class="mini" id="clear" type="button" data-t="clear">Clear this session</button></p>
+
+<details id="batch">
+  <summary data-t="batchH">Sort a whole list at once</summary>
+  <div class="in">
+    <p class="small" data-t="batchP">One item per line, or separated by commas. Good for a kitchen clear-out.</p>
+    <label class="sr" for="bt">List</label>
+    <textarea id="bt" placeholder="glass jar&#10;chip bag&#10;banana peel&#10;AA battery"></textarea>
+    <p><button class="mini" id="runBatch" type="button" data-t="runBatch">Sort the list</button></p>
+    <div id="batchOut"></div>
+  </div>
+</details>
+
+<details id="teach">
+  <summary data-t="packH">Local rule packs &amp; your corrections</summary>
+  <div class="in">
+    <p class="small" data-t="packP">Rules differ by city. A pack is a small JSON file: bin names, reminders, and exact-match rules that beat the model. When you press “wrong?” on a result, your correction is saved on this device and added to your own pack. Nothing is uploaded.</p>
+    <p><button class="mini" id="exp" type="button" data-t="exp">Download my pack (.json)</button>
+       <label class="mini" style="display:inline-block"><span data-t="imp">Load a pack file</span><input id="imp" type="file" accept="application/json,.json" class="sr"></label>
+       <button class="mini" id="wipe" type="button" data-t="wipe">Forget my corrections</button></p>
+    <p class="small" id="ruleCount"></p>
+  </div>
+</details>
+
+<details id="acc">
+  <summary data-t="accH">How accurate is it? (measured here, not claimed)</summary>
+  <div class="in">
+    <p class="small" data-t="accP">The training list is about 370 items I labelled by hand in a generic curbside style. It is not an official dataset. Press the button and your browser retrains and tests the model right now.</p>
+    <p><button class="mini" id="runAcc" type="button" data-t="runAcc">Measure it</button></p>
+    <div id="accOut"></div>
+  </div>
+</details>
+
+<footer>
+  <p data-t="foot1">Built for Arbiter Hacks V1 (Rethinking Waste). The model is a 2048-input, 40-unit, 5-output network written from scratch in plain JavaScript. It was written with Claude (an AI assistant) and has not been checked by any waste authority.</p>
+  <p data-t="foot2">Bin names, colours and rules are examples. Always confirm with your local council or hauler. When the page says “not sure”, the usual advice from recyclers is: when in doubt, keep it out of the recycling bin.</p>
+</footer>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script>
+(function(){
+'use strict';
+var BINS=WB.BINS, COLORS={paper:'#2f6aa5',containers:'#c98f12',organics:'#3f7d34',landfill:'#4a4f55',special:'#b23a2a'}, DARK={containers:true};
+var PACKS={
+  generic:{label:{en:'Generic curbside (example)',zh:'通用路邊分類（範例）'},
+    names:{en:{paper:'Paper & cardboard',containers:'Bottles, cans & jars',organics:'Food & yard waste',landfill:'Trash',special:'Special drop-off'},
+           zh:{paper:'紙類',containers:'瓶罐容器',organics:'廚餘與庭園廢棄物',landfill:'一般垃圾',special:'特殊回收點'}},
+    note:{en:'Example names only. Your city may split or merge these.',zh:'僅為範例名稱，你的城市可能分得更細或合併。'}},
+  tw:{label:{en:'Taiwan-style names (demo)',zh:'台灣用語（示範）'},
+    names:{en:{paper:'Paper recycling',containers:'Container recycling',organics:'Food waste',landfill:'General trash',special:'Batteries / e-waste point'},
+           zh:{paper:'紙類回收',containers:'容器回收',organics:'廚餘',landfill:'一般垃圾',special:'電池／電子廢棄物回收點'}},
+    note:{en:'Demo pack: only the bin names change. Taiwan rules differ by city and by item (for example, which food scraps count as food waste). Check your local environmental bureau.',
+          zh:'示範包：只換了桶子名稱。台灣各縣市、各品項規則不同（例如哪些算廚餘），請以當地環保局公告為準。'}}
+};
+var UI={
+ en:{title:'Which bin?',tag:'Type what you are holding. Get the bin, the prep step, and an honest “not sure”. Runs offline in your browser.',qLabel:'Item',go:'Which bin?',ph:'e.g. glass jar, chip bag, AA battery',
+  clear:'Clear this session',batchH:'Sort a whole list at once',batchP:'One item per line, or separated by commas. Good for a kitchen clear-out.',runBatch:'Sort the list',
+  packH:'Local rule packs & your corrections',packP:'Rules differ by city. A pack is a small JSON file: bin names, reminders, and exact-match rules that beat the model. When you press “wrong?” on a result, your correction is saved on this device and added to your own pack. Nothing is uploaded.',
+  exp:'Download my pack (.json)',imp:'Load a pack file',wipe:'Forget my corrections',accH:'How accurate is it? (measured here, not claimed)',accP:'The training list is about 370 items I labelled by hand in a generic curbside style. It is not an official dataset. Press the button and your browser retrains and tests the model right now.',runAcc:'Measure it',
+  foot1:'Built for Arbiter Hacks V1 (Rethinking Waste). The model is a 2048-input, 40-unit, 5-output network written from scratch in plain JavaScript. It was written with Claude (an AI assistant) and has not been checked by any waste authority.',
+  foot2:'Bin names, colours and rules are examples. Always confirm with your local council or hauler. When the page says “not sure”, the usual advice from recyclers is: when in doubt, keep it out of the recycling bin.',
+  binsH:'This session',packLabel:'Local rules',
+  go2:'Go in',notSure:'Not sure about this one',notSureP:'My best two guesses are below. Check your local rules. When in doubt, keep it out of the recycling bin.',guess:'Best guess',
+  sure:'Fairly sure. On items it had never seen, it was right about 8 times in 10 when it chose to answer.',looks:'Looks like',rule:'From a rule (your correction or the pack)',wrong:'Wrong? Tell me the right bin:',thanks:'Saved. I will use this next time.',
+  empty:'Nothing yet. Try one of the examples above.',items:'items',item1:'item',colItem:'Item',colBin:'Bin',colNote:'Note',unsureShort:'not sure',
+  corrections:'Corrections saved on this device: ',measuring:'Training and testing… (a few seconds)',
+  cv:'Items it had never seen (5-fold)',cvSub:'Each fifth of the list is hidden, the model trains on the rest, then sorts the hidden items.',
+  ch:'Fresh variants I wrote afterwards',chSub:'Not in the training list. Mostly spelling variants and near-neighbours, so this number is the friendlier one.',
+  base:'Guessing at random would score about 20%.',ans:'When it chose to answer, it was right',of:'of',trainT:'Training time here',
+  caveat:'Small hand-made dataset, one labeller. Treat these as a demo of the method, not a certified score.',
+  exported:'Pack downloaded.',imported:'Pack loaded: ',badFile:'That file is not a valid pack.',wiped:'Corrections cleared.',
+  clearedS:'Session cleared.',tried:'Could not save on this device (private mode?). The correction still works until you close the page.'},
+ zh:{title:'丟哪一桶？',tag:'輸入手上的東西，告訴你該丟哪一桶、丟之前要做什麼，不確定時會老實說「不確定」。完全在瀏覽器內離線運作。',qLabel:'物品',go:'丟哪一桶？',ph:'例如：玻璃罐、洋芋片袋、3號電池',
+  clear:'清空本次紀錄',batchH:'一次分類整張清單',batchP:'一行一個，或用逗號分隔。適合整理廚房或大掃除。',runBatch:'開始分類',
+  packH:'地方規則包與你的修正',packP:'各城市規則不同。規則包是一個小小的 JSON 檔：桶子名稱、提醒，以及優先於模型的「完全比對」規則。你在結果上按「不對？」時，修正會存在這台裝置並加進你自己的規則包，不會上傳。',
+  exp:'下載我的規則包（.json）',imp:'載入規則包檔案',wipe:'清除我的修正',accH:'準確度如何？（現場實測，不是宣稱）',accP:'訓練清單約 370 筆，是我依通用路邊分類手動標註的，不是官方資料集。按下按鈕，瀏覽器會當場重新訓練並測試。',runAcc:'開始測量',
+  foot1:'為 Arbiter Hacks V1（Rethinking Waste）而做。模型是用純 JavaScript 從零寫成的 2048 輸入、40 個隱藏單元、5 個輸出的小型神經網路。由 Claude（AI 助理）協助製作，未經任何廢棄物主管機關審核。',
+  foot2:'桶子名稱、顏色與規則僅為範例，請以當地環保局或清運單位為準。頁面顯示「不確定」時，回收業者的一般建議是：有疑慮就不要放進回收桶。',
+  binsH:'本次紀錄',packLabel:'地方規則',
+  notSure:'這個我不確定',notSureP:'下面是我最接近的兩個猜測。請查當地規則。有疑慮就不要放進回收桶。',guess:'最佳猜測',
+  sure:'我滿有把握。對沒看過的物品，它選擇作答時大約 10 次對 8 次。',looks:'像是',rule:'來自規則（你的修正或規則包）',wrong:'不對？告訴我正確的桶子：',thanks:'已儲存，下次會用。',
+  empty:'還沒有東西，試試上面的範例。',items:'件',item1:'件',colItem:'物品',colBin:'桶子',colNote:'備註',unsureShort:'不確定',
+  corrections:'已存在這台裝置的修正：',measuring:'訓練並測試中…（幾秒鐘）',
+  cv:'從沒看過的物品（5 折交叉驗證）',cvSub:'每次藏起五分之一的清單，用其餘部分訓練，再分類被藏起來的。',
+  ch:'之後另外寫的新變體',chSub:'不在訓練清單內，多半是寫法差異和近似物品，所以這個數字比較好看。',
+  base:'隨機亂猜大約只有 20%。',ans:'它選擇作答時，答對率',of:'／',trainT:'此處訓練時間',
+  caveat:'資料集小、由一人標註。請當作方法示範，而不是正式認證的分數。',
+  exported:'規則包已下載。',imported:'已載入規則包：',badFile:'這個檔案不是有效的規則包。',wiped:'已清除修正。',
+  clearedS:'已清空。',tried:'無法存在這台裝置（可能是無痕模式）。修正在關閉頁面前仍有效。'}
+};
+var lang='en', packId='generic', sorter, session={paper:[],containers:[],organics:[],landfill:[],special:[]}, mine=[], last=null;
+var $=function(id){return document.getElementById(id)};
+function T(k){return (UI[lang][k]!==undefined?UI[lang][k]:UI.en[k])}
+function nm(b){return PACKS[packId].names[lang][b]}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function toast(m){var t=$('toast');t.textContent=m;t.className='on';clearTimeout(toast.h);toast.h=setTimeout(function(){t.className=''},2600)}
+
+function store(get,v){try{if(get)return JSON.parse(localStorage.getItem('whichbin.mine.v1')||'[]');localStorage.setItem('whichbin.mine.v1',JSON.stringify(v));return true}catch(e){return get?[]:false}}
+
+function boot(){
+  sorter=new WB.Sorter(WB_DATA.TRAIN);
+  mine=store(true)||[];
+  if(mine.length){mine.forEach(function(r){sorter.items.push({text:r.text,bin:r.bin,prep:r.prep||''});sorter.setRule(r.text,r.bin,r.prep)});sorter.fit()}
+  render();
+}
+function pill(b,cls){return '<span class="'+(cls||'pill')+(DARK[b]?' dark':'')+'" style="background:'+COLORS[b]+'">'+esc(nm(b))+'</span>'}
+
+function render(){
+  document.documentElement.lang=lang==='zh'?'zh-Hant':'en';
+  document.querySelectorAll('[data-t]').forEach(function(e){var k=e.getAttribute('data-t'),v=T(k);if(v!==undefined)e.textContent=v});
+  $('q').placeholder=T('ph');
+  $('lEn').setAttribute('aria-pressed',lang==='en');$('lZh').setAttribute('aria-pressed',lang==='zh');
+  var ps=$('pack');ps.innerHTML=Object.keys(PACKS).map(function(k){return '<option value="'+k+'"'+(k===packId?' selected':'')+'>'+esc(PACKS[k].label[lang])+'</option>'}).join('');
+  $('packNote').textContent=PACKS[packId].note[lang];
+  var ex=lang==='zh'?['保特瓶','香蕉皮','紙咖啡杯','舊手機','洋芋片袋','3號電池','greasy pizza box','glass jar']:['greasy pizza box','paper coffee cup','AA battery','glass jar','banana peel','styrofoam cup','old phone','保特瓶'];
+  $('chips').innerHTML=ex.map(function(x){return '<button type="button" class="chip">'+esc(x)+'</button>'}).join('');
+  $('bins').innerHTML=BINS.map(function(b){var l=session[b];return '<div class="bin" style="--c:'+COLORS[b]+'"><h3>'+esc(nm(b))+'</h3><div class="n">'+l.length+' '+esc(l.length===1?T('item1'):T('items'))+'</div><ul>'+l.slice(-8).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>'}).join('');
+  $('ruleCount').textContent=T('corrections')+mine.length;
+  showResult(last);
+}
+
+function showResult(r){
+  var box=$('result');
+  if(!r){box.innerHTML='<div class="card"><div class="lid" style="background:var(--line)"></div><div class="body small">'+esc(T('empty'))+'</div></div>';return}
+  var p=r.res, h='';
+  if(p.source==='rule'){
+    h='<div class="big">'+pill(p.bin)+'<span class="item">“'+esc(r.text)+'”</span></div><p class="small">'+esc(T('rule'))+'</p>';
+  }else if(p.unsure){
+    h='<div class="big"><span class="pill unsure" style="background:#fff3cf;color:#1d2a22;border:2px dashed #1d2a22">'+esc(T('notSure'))+'</span><span class="item">“'+esc(r.text)+'”</span></div>'+
+      '<p>'+esc(T('notSureP'))+'</p><p class="small">'+esc(T('guess'))+': '+pill(p.bin,'tag')+' '+(p.second?pill(p.second,'tag'):'')+'</p>';
+  }else{
+    h='<div class="big">'+pill(p.bin)+'<span class="item">“'+esc(r.text)+'”</span></div>'+
+      '<div class="small" style="margin-top:8px">'+esc(T('sure'))+'</div>';
+  }
+  if(p.prep) h+='<div class="prep">'+esc(p.prep)+'</div>';
+  if(p.neighbors&&p.neighbors.length&&p.source==='model') h+='<p class="small">'+esc(T('looks'))+': '+p.neighbors.map(function(n){return esc(n.text)}).join(', ')+'</p>';
+  h+='<div class="fix"><span class="small">'+esc(T('wrong'))+'</span><br>'+BINS.map(function(b){return '<button type="button" data-fix="'+b+'">'+esc(nm(b))+'</button>'}).join('')+'</div>';
+  var top=p.unsure&&p.source!=='rule'?'#e6b800':COLORS[p.bin];
+  box.innerHTML='<div class="card"><div class="lid" style="background:'+top+'"></div><div class="body">'+h+'</div></div>';
+}
+
+function ask(text){
+  text=(text||'').trim();if(!text)return;
+  var res=sorter.predict(text);if(!res)return;
+  last={text:text,res:res};
+  if(!res.unsure||res.source==='rule'){var l=session[res.bin];if(l.indexOf(text)<0)l.push(text)}
+  render();
+}
+
+$('ask').addEventListener('submit',function(e){e.preventDefault();ask($('q').value)});
+$('chips').addEventListener('click',function(e){var b=e.target.closest('.chip');if(b){$('q').value=b.textContent;ask(b.textContent)}});
+$('lEn').onclick=function(){lang='en';render()};$('lZh').onclick=function(){lang='zh';render()};
+$('pack').onchange=function(){packId=this.value;render()};
+$('clear').onclick=function(){BINS.forEach(function(b){session[b]=[]});render();toast(T('clearedS'))};
+$('result').addEventListener('click',function(e){
+  var b=e.target.closest('[data-fix]');if(!b||!last)return;
+  var bin=b.getAttribute('data-fix');
+  mine=mine.filter(function(r){return WB.norm(r.text)!==WB.norm(last.text)});mine.push({text:last.text,bin:bin});
+  sorter.learn(last.text,bin);
+  if(!store(false,mine))toast(T('tried'));else toast(T('thanks'));
+  BINS.forEach(function(x){var i=session[x].indexOf(last.text);if(i>=0)session[x].splice(i,1)});
+  ask(last.text);
+});
+$('runBatch').onclick=function(){
+  var items=$('bt').value.split(/[\n,，、]+/).map(function(s){return s.trim()}).filter(Boolean).slice(0,200);
+  if(!items.length)return;
+  var rows=items.map(function(t){var r=sorter.predict(t);
+    var tag=r.unsure&&r.source!=='rule'?'<span class="tag" style="background:#fff3cf;color:#1d2a22;border:1px dashed #1d2a22">'+esc(T('unsureShort'))+'</span>':pill(r.bin,'tag');
+    if(!r.unsure||r.source==='rule'){if(session[r.bin].indexOf(t)<0)session[r.bin].push(t)}
+    return '<tr><td>'+esc(t)+'</td><td>'+tag+'</td><td class="small">'+esc(r.prep||'')+'</td></tr>'}).join('');
+  $('batchOut').innerHTML='<table><thead><tr><th>'+esc(T('colItem'))+'</th><th>'+esc(T('colBin'))+'</th><th>'+esc(T('colNote'))+'</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  $('bins').innerHTML=BINS.map(function(b){var l=session[b];return '<div class="bin" style="--c:'+COLORS[b]+'"><h3>'+esc(nm(b))+'</h3><div class="n">'+l.length+' '+esc(l.length===1?T('item1'):T('items'))+'</div><ul>'+l.slice(-8).map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>'}).join('');
+};
+$('exp').onclick=function(){
+  var pack={name:'my-whichbin-pack',version:1,bins:PACKS[packId].names,rules:mine};
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));a.download='whichbin-pack.json';a.click();toast(T('exported'));
+};
+$('imp').onchange=function(){
+  var f=this.files[0];if(!f)return;var rd=new FileReader();
+  rd.onload=function(){try{
+    var p=JSON.parse(rd.result);if(!p||!Array.isArray(p.rules))throw 0;var n=0;
+    p.rules.forEach(function(r){if(r&&typeof r.text==='string'&&BINS.indexOf(r.bin)>=0&&r.text.length<=80){mine=mine.filter(function(m){return WB.norm(m.text)!==WB.norm(r.text)});mine.push({text:r.text,bin:r.bin,prep:String(r.prep||'').slice(0,160)});sorter.items.push({text:r.text,bin:r.bin,prep:r.prep||''});sorter.setRule(r.text,r.bin,r.prep);n++}});
+    if(n===0)throw 0;sorter.fit();store(false,mine);render();toast(T('imported')+n);
+  }catch(e){toast(T('badFile'))}};rd.readAsText(f);this.value='';
+};
+$('wipe').onclick=function(){var t=last&&last.text;mine=[];store(false,mine);sorter=new WB.Sorter(WB_DATA.TRAIN);last=null;if(t)ask(t);else render();toast(T('wiped'))};
+$('runAcc').onclick=function(){
+  var out=$('accOut');out.textContent=T('measuring');
+  setTimeout(function(){
+    var t0=performance.now(),s=new WB.Sorter(WB_DATA.TRAIN),ms=Math.round(performance.now()-t0);
+    var cv=WB.crossVal(WB_DATA.TRAIN,5),ch=WB.evalSet(s,WB_DATA.CHALLENGE);
+    function pc(x){return Math.round(x*100)+'%'}
+    out.innerHTML='<div class="stats">'+
+      '<div class="stat"><b>'+pc(cv.acc)+'</b>'+esc(T('cv'))+'<div class="small">'+esc(T('cvSub'))+'</div><div class="small">'+esc(T('ans'))+' '+pc(cv.answeredAcc)+' ('+cv.answered+' '+esc(T('of'))+' '+cv.n+')</div></div>'+
+      '<div class="stat"><b>'+pc(ch.acc)+'</b>'+esc(T('ch'))+' (n='+ch.n+')<div class="small">'+esc(T('chSub'))+'</div></div>'+
+      '<div class="stat"><b>'+ms+' ms</b>'+esc(T('trainT'))+'<div class="small">'+esc(T('base'))+'</div></div></div><p class="small">'+esc(T('caveat'))+'</p>';
+  },30);
+};
+boot();
+})();
+</script>
+</body>
+</html>
